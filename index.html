@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>صيانة النواعير</title>
+<meta name="theme-color" content="#1e5aa8">
+<style>
+:root{--b:#1e5aa8;--bg:#f3f5f9;--t:#1d2433;--m:#6b7383;--r:#c62828;--g:#2e7d32;--o:#ef6c00}
+*{box-sizing:border-box}
+body{margin:0;font-family:Tahoma,Arial,sans-serif;background:var(--bg);color:var(--t);font-size:16px}
+header{background:var(--b);color:#fff;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header b{font-size:18px}
+header button{background:none;border:1px solid #ffffff88;color:#fff;border-radius:8px;padding:6px 12px;font-family:inherit}
+main{padding:12px 12px 90px;max-width:700px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #ddd;display:flex;z-index:5}
+nav button{flex:1;border:0;background:none;padding:8px 2px;font-size:12px;color:var(--m);font-family:inherit}
+nav button.on{color:var(--b);font-weight:bold}
+nav span{display:block;font-size:20px}
+.card{background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px #0000001a}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.muted{color:var(--m);font-size:13px;line-height:1.7}
+.btn{background:var(--b);color:#fff;border:0;border-radius:10px;padding:11px 14px;font-size:15px;font-family:inherit}
+.btn:disabled{opacity:.6}
+.btn2{background:#e8eef8;color:var(--b)}
+.btnr{background:#fdecea;color:var(--r)}
+.btng{background:#e8f5e9;color:var(--g)}
+.full{width:100%}
+input,select,textarea{width:100%;padding:10px;border:1px solid #ccd;border-radius:10px;font-size:16px;font-family:inherit;margin:4px 0 10px;background:#fff}
+label{font-size:14px;color:var(--m)}
+.tag{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;background:#eee;white-space:nowrap}
+.t-open{background:#fdecea;color:var(--r)}
+.t-prog{background:#fff3e0;color:var(--o)}
+.t-done{background:#e8f5e9;color:var(--g)}
+.low{border-right:5px solid var(--r)}
+.modal{position:fixed;inset:0;background:#00000066;z-index:10;display:flex;align-items:flex-end}
+.sheet{background:#fff;width:100%;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px 30px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{text-align:center}
+.stat b{display:block;font-size:26px}
+.photos{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.photos img{width:84px;height:84px;object-fit:cover;border-radius:8px}
+.toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:20px;z-index:50;max-width:90%;text-align:center}
+.chk{display:flex;align-items:center;gap:8px;margin:7px 0;color:var(--t)}
+.chk input{width:22px;height:22px;margin:0}
+h3{margin:4px 0 10px}
+</style>
+</head>
+<body>
+<div id="app"><p style="text-align:center;margin-top:40vh">جارِ التحميل...</p></div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, query, where, orderBy, serverTimestamp, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyDlhZfcC1cS0bS-kuyQABhk3ppcN5PhdJA",
+  authDomain: "nawaeer-maintenance.firebaseapp.com",
+  projectId: "nawaeer-maintenance",
+  storageBucket: "nawaeer-maintenance.firebasestorage.app",
+  messagingSenderId: "465442299444",
+  appId: "1:465442299444:web:480f80577d04bb01e5b461"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const DOMAIN = '@nawaeer.app';
+const S = {user:null, admin:false, prof:null, tab:'home', eq:[], parts:[], reps:[], pendingName:null};
+
+const PERMS = [['inv_view','المخزن: مشاهدة'],['inv_edit','المخزن: إضافة وتعديل وإدخال وصرف'],['inv_del','المخزن: حذف'],['eq_view','المعدات: مشاهدة'],['eq_edit','المعدات: إضافة وتعديل'],['eq_del','المعدات: حذف'],['rep_view','الأعطال: مشاهدة'],['rep_add','الأعطال: تسجيل عطل جديد'],['rep_edit','الأعطال: تعديل'],['rep_del','الأعطال: حذف'],['reports','التقارير']];
+const PRESETS = {tech:['rep_view','rep_add','eq_view','inv_view'], store:['inv_view','inv_edit','eq_view','rep_view'], all:PERMS.map(p=>p[0])};
+const CATS = ['كهرباء','مواسير','ستانلس','براغي','عدّة','تبريد','بخار','أخرى'];
+const EQT = ['ثلاجة','ماكينة','خزان','بويلر','مضخة','لوحة كهرباء','أخرى'];
+const STAT = {open:['مفتوح','t-open'], prog:['قيد التصليح','t-prog'], done:['تم التصليح','t-done']};
+const GF='الطابق الأرضي', UF='الطابق الثاني (الصالة)';
+const SEED = [['ثلاجة لبن 1','ثلاجة',GF],['ثلاجة لبن 2','ثلاجة',GF],['الحضانة','ثلاجة',GF],['ثلاجة البضاعة الجاهزة','ثلاجة',GF],['ثلاجة اللبنة','ثلاجة',GF],['ثلاجة الجبنة','ثلاجة',GF],['غرفة القشطة','ثلاجة',UF],['خزانات التبريد','خزان',UF],['خزانات التخزين والتخمير','خزان',UF],['خزان الحليب الخام','خزان',UF],['خزان الحليب الخارجي','خزان','الساحة'],['جهاز البسترة','ماكينة',UF],['الفرازة والمجانس','ماكينة',UF],['ماكينة CIP','ماكينة',UF],['الغلايات','ماكينة',UF],['فرن الجبنة على البخار','ماكينة',UF],['ماكينة تعبئة اللبن','ماكينة',GF],['خضاضات المخيض','ماكينة',GF],['غلاية السمن','ماكينة',GF],['معدات الجميد','ماكينة',GF],['غسالة الصناديق','ماكينة',GF],['ماكينة تعقيم','ماكينة',GF],['كولر مياه','أخرى',GF],['البويلر','بويلر',''],['مضخات المياه','مضخة',''],['لوحة الكهرباء الرئيسية','لوحة كهرباء',UF],['لوحة الكهرباء الفرعية','لوحة كهرباء',GF],['المصعد','أخرى',GF]];
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = () => new Date().toISOString().slice(0,10);
+const uname = u => (u.email||'').replace(DOMAIN,'');
+const can = p => S.admin || (S.prof && S.prof.active === true && S.prof.perms && S.prof.perms[p] === true);
+const isLow = p => Number(p.qty||0) <= Number(p.min||0);
+const eqN = r => (S.eq.find(e => e.id === r.eqId) || {}).name || r.eqName || '—';
+function days(a,b){ if(!a) return 0; const d1=new Date(a), d2=b?new Date(b):new Date(); return Math.max(0, Math.round((d2-d1)/86400000)); }
+function toast(m){ const d=document.createElement('div'); d.className='toast'; d.textContent=m; document.body.appendChild(d); setTimeout(()=>d.remove(),3000); }
+function fmtErr(e){ const c=e.code||''; if(c.includes('permission')) return 'ليس لديك صلاحية لهذا العمل'; if(c.includes('invalid-credential')||c.includes('wrong-password')||c.includes('user-not-found')) return 'اسم المستخدم أو كلمة السر غير صحيحة'; if(c.includes('email-already')) return 'اسم المستخدم مستخدم من قبل'; if(c.includes('weak-password')) return 'كلمة السر قصيرة (6 أحرف على الأقل)'; if(c.includes('api-key')) return 'مفتاح المشروع غير صحيح'; if(c.includes('unauthorized-domain')) return 'هذا الرابط غير مسموح في إعدادات Firebase'; if(c.includes('network')||c.includes('unavailable')) return 'لا يوجد اتصال بالإنترنت'; return 'خطأ: '+(e.message||c); }
+function stat(t,n,c){ return `<div class="card stat"><b style="color:${c}">${n}</b><span class="muted">${t}</span></div>`; }
+function modal(html){ closeModal(); const m=document.createElement('div'); m.className='modal'; m.id='modal'; m.innerHTML='<div class="sheet">'+html+'</div>'; m.onclick=e=>{ if(e.target===m) closeModal(); }; document.body.appendChild(m); return m; }
+function closeModal(){ const m=$('#modal'); if(m) m.remove(); }
+window.closeModal = closeModal;
+
+async function compress(file,q,M){ const img=await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=URL.createObjectURL(file); }); let w=img.width,h=img.height; if(w>=h && w>M){ h=h*M/w; w=M; } else if(h>M){ w=w*M/h; h=M; } const c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h); return c.toDataURL('image/jpeg',q); }
+async function uploadPhotos(rid,files,b){ let i=0; for(const f of files||[]){ i++; if(b) b.textContent=`رفع صورة ${i}/${files.length}...`; let d=await compress(f,0.6,1000); if(d.length>900000) d=await compress(f,0.35,700); await addDoc(collection(db,'photos'),{repairId:rid, data:d, by:S.prof.name, at:serverTimestamp()}); } }
+
+/* ===== الدخول ===== */
+function renderLogin(mode){ mode=mode||'in';
+  $('#app').innerHTML=`<div style="max-width:420px;margin:0 auto;padding:30px 16px">
+  <div style="text-align:center;margin-bottom:20px"><div style="font-size:50px">🛠️</div><h2 style="margin:6px 0">صيانة مصنع النواعير</h2><div class="muted">المخزن والأعطال والصيانة</div></div>
+  <div class="card">
+  <div class="grid2" style="margin-bottom:14px"><button class="btn ${mode==='in'?'':'btn2'}" onclick="renderLogin('in')">دخول</button><button class="btn ${mode==='up'?'':'btn2'}" onclick="renderLogin('up')">حساب جديد</button></div>
+  ${mode==='up'?'<label>الاسم الكامل</label><input id="f_name" placeholder="مثال: أحمد محمد">':''}
+  <label>اسم المستخدم (حروف إنجليزية)</label><input id="f_user" autocapitalize="off" autocorrect="off" placeholder="مثال: ahmad" dir="ltr">
+  <label>كلمة السر</label><input id="f_pw" type="password" dir="ltr">
+  <button class="btn full" id="f_go" onclick="doAuth('${mode}')">${mode==='in'?'دخول':'إنشاء الحساب'}</button>
+  ${mode==='up'?'<p class="muted">بعد إنشاء الحساب ينتظر تفعيل المسؤول.</p>':''}
+  </div></div>`;
+}
+window.renderLogin = renderLogin;
+window.doAuth = async mode => {
+  const u=$('#f_user').value.trim().toLowerCase(), pw=$('#f_pw').value;
+  if(!/^[a-z0-9_.]{3,20}$/.test(u)) return toast('اسم المستخدم: حروف إنجليزية صغيرة وأرقام فقط، 3 أحرف على الأقل');
+  if(pw.length<6) return toast('كلمة السر 6 أحرف على الأقل');
+  const b=$('#f_go'), txt=b.textContent; b.disabled=true; b.textContent='...';
+  try{
+    if(mode==='up'){ const n=$('#f_name').value.trim(); if(!n){ b.disabled=false; b.textContent=txt; return toast('اكتب الاسم'); } S.pendingName=n; await createUserWithEmailAndPassword(auth,u+DOMAIN,pw); }
+    else await signInWithEmailAndPassword(auth,u+DOMAIN,pw);
+  }catch(e){ toast(fmtErr(e)); b.disabled=false; b.textContent=txt; }
+};
+function renderPending(){
+  $('#app').innerHTML=`<div style="max-width:420px;margin:0 auto;padding:40px 16px;text-align:center"><div style="font-size:50px">⏳</div><h3>أهلًا ${esc(S.prof.name)}</h3><div class="card">حسابك بانتظار تفعيل المسؤول.<br>أخبره باسم المستخدم: <b dir="ltr">${esc(uname(S.user))}</b></div><div class="grid2"><button class="btn" onclick="location.reload()">تحديث</button><button class="btn btn2" onclick="logout()">خروج</button></div></div>`;
+}
+window.logout = () => { if(confirm('تسجيل الخروج؟')) signOut(auth); };
+
+/* ===== الهيكل ===== */
+function tabs(){ const t=[['home','🏠','الرئيسية']]; if(can('rep_view')||can('rep_add')) t.push(['reps','🛠️','الأعطال']); if(can('eq_view')) t.push(['eq','⚙️','المعدات']); if(can('inv_view')) t.push(['inv','📦','المخزن']); if(S.admin) t.push(['users','👥','الموظفين']); return t; }
+function renderShell(){ $('#app').innerHTML=`<header><div><b>صيانة النواعير</b><div style="font-size:12px;opacity:.85">${esc(S.prof.name)}${S.admin?' (المسؤول)':''}</div></div><button onclick="logout()">خروج</button></header><main id="main"></main><nav id="nav"></nav>`; }
+window.go = async t => {
+  S.tab=t; closeModal();
+  $('#nav').innerHTML=tabs().map(x=>`<button class="${x[0]===t?'on':''}" onclick="go('${x[0]}')"><span>${x[1]}</span>${x[2]}</button>`).join('');
+  $('#main').innerHTML='<p class="muted" style="text-align:center">جارِ التحميل...</p>';
+  try{ await ({home:vHome, reps:vReps, eq:vEq, inv:vInv, users:vUsers})[t](); }
+  catch(e){ $('#main').innerHTML=`<div class="card">${esc(fmtErr(e))}</div>`; }
+};
+async function loadEq(){ if(can('eq_view')||can('rep_view')||can('rep_add')){ const s=await getDocs(collection(db,'equipment')); S.eq=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ar')); } else S.eq=[]; }
+async function loadParts(){ if(can('inv_view')||can('rep_add')){ const s=await getDocs(collection(db,'parts')); S.parts=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ar')); } else S.parts=[]; }
+async function loadReps(){ if(can('rep_view')){ const s=await getDocs(query(collection(db,'repairs'),orderBy('date','desc'))); S.reps=s.docs.map(d=>({id:d.id,...d.data()})); } else S.reps=[]; }
+
+/* ===== الرئيسية ===== */
+async function vHome(){
+  await Promise.all([loadEq(),loadParts(),loadReps()]);
+  const open=S.reps.filter(r=>r.status==='open').length, prog=S.reps.filter(r=>r.status==='prog').length;
+  const low=can('inv_view')?S.parts.filter(isLow):[];
+  let h=`<h3>أهلًا ${esc(S.prof.name)} 👋</h3>`;
+  if(can('rep_add')) h+=`<button class="btn full" style="margin-bottom:12px" onclick="repForm()">＋ تسجيل عطل جديد</button>`;
+  h+='<div class="grid2">';
+  if(can('rep_view')) h+=stat('أعطال مفتوحة',open,'var(--r)')+stat('قيد التصليح',prog,'var(--o)');
+  if(can('inv_view')) h+=stat('قطع ناقصة',low.length,low.length?'var(--r)':'var(--g)')+stat('أصناف المخزن',S.parts.length,'var(--b)');
+  h+='</div>';
+  if(low.length) h+=`<div class="card"><b>⚠️ قطع وصلت للحد الأدنى</b>${low.map(p=>`<div class="row" style="margin-top:6px"><span>${esc(p.name)}</span><span class="tag t-open">${esc(p.qty)} ${esc(p.unit||'')}</span></div>`).join('')}</div>`;
+  if(can('rep_view') && S.reps.length) h+=`<div class="card"><b>آخر الأعطال</b>${S.reps.slice(0,5).map(repRow).join('')}</div>`;
+  if(can('reports') && can('rep_view')) h+=reportHtml();
+  if(!can('rep_view') && !can('rep_add') && !can('inv_view') && !can('eq_view')) h+='<div class="card muted">لم يحدد المسؤول صلاحياتك بعد.</div>';
+  $('#main').innerHTML=h;
+}
+function reportHtml(){
+  const m=today().slice(0,7), month=S.reps.filter(r=>(r.date||'').startsWith(m)), by={};
+  S.reps.forEach(r=>{ const k=r.eqId; by[k]=by[k]||{n:0,d:0,c:0,name:eqN(r)}; by[k].n++; by[k].d+=days(r.date,r.endDate); by[k].c+=Number(r.cost||0); });
+  const rows=Object.values(by).sort((a,b)=>b.n-a.n).slice(0,15);
+  return `<div class="card"><b>📊 التقارير</b><div class="muted" style="margin:6px 0">أعطال هذا الشهر: <b>${month.length}</b> · مجموع التكلفة: <b>${S.reps.reduce((s,r)=>s+Number(r.cost||0),0)}</b> دينار</div>
+  <table style="width:100%;font-size:14px;border-collapse:collapse"><tr class="muted"><td>المعدة</td><td>أعطال</td><td>أيام توقف</td><td>تكلفة</td></tr>
+  ${rows.map(v=>`<tr style="border-top:1px solid #eee"><td style="padding:5px 0">${esc(v.name)}</td><td>${v.n}</td><td>${v.d}</td><td>${v.c}</td></tr>`).join('')}</table></div>`;
+}
+
+/* ===== الأعطال ===== */
+function repRow(r){ const st=STAT[r.status]||['','']; return `<div class="card" style="margin:8px 0;padding:10px;border:1px solid #eee" onclick="openRep('${r.id}')"><div class="row"><b>${esc(eqN(r))}</b><span class="tag ${st[1]}">${st[0]}</span></div><div>${esc(r.title)}</div><div class="muted">📅 ${esc(r.date)}${r.endDate?' ← ✅ '+esc(r.endDate):''} · 👷 ${esc(r.tech||r.by||'')}</div></div>`; }
+async function vReps(){
+  await Promise.all([loadEq(),loadParts(),loadReps()]);
+  let h=''; if(can('rep_add')) h+=`<button class="btn full" style="margin-bottom:10px" onclick="repForm()">＋ تسجيل عطل جديد</button>`;
+  if(!can('rep_view')){ $('#main').innerHTML=h+'<div class="card muted">صلاحيتك: تسجيل الأعطال فقط.</div>'; return; }
+  h+=`<div class="grid2"><select id="fs" onchange="fRep()"><option value="">كل الحالات</option>${Object.entries(STAT).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select><select id="fe" onchange="fRep()"><option value="">كل المعدات</option>${S.eq.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></div><div id="rl"></div>`;
+  $('#main').innerHTML=h; fRep();
+}
+window.fRep = () => { const s=$('#fs').value, e=$('#fe').value; const l=S.reps.filter(r=>(!s||r.status===s)&&(!e||r.eqId===e)); $('#rl').innerHTML=l.length?l.map(repRow).join(''):'<div class="card muted">لا توجد أعطال.</div>'; };
+window.repForm = (id,pre) => {
+  const r=id?S.reps.find(x=>x.id===id):{date:today(),status:'open',eqId:pre}; if(!r) return;
+  modal(`<h3>${id?'تعديل العطل':'تسجيل عطل جديد'}</h3>
+  ${S.eq.length?'':'<div class="card t-open">لا توجد معدات. أضفها أولًا من تبويب المعدات.</div>'}
+  <label>المعدة / الماكينة *</label><select id="r_eq"><option value="">— اختر —</option>${S.eq.map(e=>`<option value="${e.id}" ${e.id===r.eqId?'selected':''}>${esc(e.name)}</option>`).join('')}</select>
+  <label>وصف العطل *</label><input id="r_title" value="${esc(r.title)}" placeholder="مثال: الضاغط لا يعمل">
+  <div class="grid2"><div><label>يوم العطل *</label><input type="date" id="r_date" value="${esc(r.date)}"></div><div><label>بدء التصليح</label><input type="date" id="r_start" value="${esc(r.startDate)}"></div></div>
+  <div class="grid2"><div><label>يوم التشغيل</label><input type="date" id="r_end" value="${esc(r.endDate)}"></div><div><label>الحالة</label><select id="r_st">${Object.entries(STAT).map(([k,v])=>`<option value="${k}" ${k===r.status?'selected':''}>${v[0]}</option>`).join('')}</select></div></div>
+  <label>شو صلحت / شو عملت</label><textarea id="r_work" rows="3">${esc(r.work)}</textarea>
+  <div class="grid2"><div><label>التكلفة (دينار)</label><input type="number" id="r_cost" value="${esc(r.cost)}" inputmode="decimal"></div><div><label>الفني</label><input id="r_tech" value="${esc(r.tech||S.prof.name)}"></div></div>
+  <label>ملاحظات</label><textarea id="r_notes" rows="2">${esc(r.notes)}</textarea>
+  ${id?(r.partsUsed&&r.partsUsed.length?`<div class="muted">القطع المستعملة: ${r.partsUsed.map(p=>esc(p.name)+' ×'+esc(p.qty)).join('، ')}</div>`:''):`<label>القطع المستعملة من المخزن (تُخصم تلقائيًا)</label><div id="pu"></div><button class="btn btn2" type="button" onclick="addPU()">＋ إضافة قطعة</button><label style="display:block;margin-top:14px">📷 صور العطل</label><input type="file" id="r_ph" accept="image/*" multiple>`}
+  <div class="grid2" style="margin-top:14px"><button class="btn" id="r_save" onclick="saveRep('${id||''}')">حفظ</button><button class="btn btn2" onclick="closeModal()">إلغاء</button></div>`);
+};
+window.addPU = () => { if(!S.parts.length) return toast('لا توجد قطع في المخزن'); const d=document.createElement('div'); d.className='grid2 pu'; d.innerHTML=`<select class="pu_p">${S.parts.map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.qty)} ${esc(p.unit||'')})</option>`).join('')}</select><input class="pu_q" type="number" value="1" inputmode="decimal">`; $('#pu').appendChild(d); };
+window.saveRep = async id => {
+  const g=x=>$('#'+x).value.trim(); const eqId=g('r_eq'), title=g('r_title'), date=g('r_date');
+  if(!eqId||!title||!date) return toast('املأ الحقول المطلوبة *');
+  const b=$('#r_save'); b.disabled=true; b.textContent='جارِ الحفظ...';
+  const data={eqId, eqName:(S.eq.find(e=>e.id===eqId)||{}).name||'', title, date, startDate:g('r_start'), endDate:g('r_end'), status:g('r_st'), work:g('r_work'), cost:g('r_cost'), tech:g('r_tech'), notes:g('r_notes'), updatedAt:serverTimestamp()};
+  try{
+    if(id){ await updateDoc(doc(db,'repairs',id),data); }
+    else{
+      const pu=[...document.querySelectorAll('.pu')].map(d=>({id:d.querySelector('.pu_p').value, qty:Number(d.querySelector('.pu_q').value)||0})).filter(x=>x.qty>0);
+      data.partsUsed=pu.map(x=>{ const p=S.parts.find(y=>y.id===x.id)||{}; return {id:x.id, name:p.name||'', qty:x.qty, unit:p.unit||''}; });
+      data.by=S.prof.name; data.byUid=S.user.uid; data.createdAt=serverTimestamp();
+      const ref=await addDoc(collection(db,'repairs'),data);
+      for(const x of data.partsUsed){ await updateDoc(doc(db,'parts',x.id),{qty:increment(-x.qty), updatedAt:serverTimestamp()}); await addDoc(collection(db,'moves'),{partId:x.id, name:x.name, qty:-x.qty, reason:'عطل: '+title, repairId:ref.id, by:S.prof.name, at:serverTimestamp()}); }
+      await uploadPhotos(ref.id,$('#r_ph').files,b);
+    }
+    if(can('eq_edit')) await updateDoc(doc(db,'equipment',eqId),{status:data.status==='done'?'ok':'down'}).catch(()=>{});
+    closeModal(); toast('تم الحفظ ✓'); go(S.tab);
+  }catch(e){ toast(fmtErr(e)); b.disabled=false; b.textContent='حفظ'; }
+};
+window.openRep = async id => {
+  const r=S.reps.find(x=>x.id===id); if(!r) return; const st=STAT[r.status]||['',''];
+  modal(`<div class="row"><h3>${esc(eqN(r))}</h3><span class="tag ${st[1]}">${st[0]}</span></div>
+  <p><b>العطل:</b> ${esc(r.title)}</p>
+  <div class="muted">📅 يوم العطل: ${esc(r.date)}<br>🔧 بدء التصليح: ${esc(r.startDate||'—')}<br>✅ يوم التشغيل: ${esc(r.endDate||'—')}<br>⏱️ مدة التوقف: ${days(r.date,r.endDate)} يوم</div>
+  <p><b>شو انعمل:</b> ${esc(r.work||'—')}</p>
+  ${r.partsUsed&&r.partsUsed.length?`<p><b>القطع المستعملة:</b> ${r.partsUsed.map(p=>esc(p.name)+' ×'+esc(p.qty)+' '+esc(p.unit)).join('، ')}</p>`:''}
+  <div class="muted">👷 الفني: ${esc(r.tech||'—')} · 💰 ${esc(r.cost||0)} دينار · سجّله: ${esc(r.by||'')}</div>
+  ${r.notes?`<p class="muted">📝 ${esc(r.notes)}</p>`:''}
+  <b>📷 الصور</b><div class="photos" id="phs"><span class="muted">جارِ التحميل...</span></div>
+  ${(can('rep_add')||can('rep_edit'))?`<input type="file" id="add_ph" accept="image/*" multiple><button class="btn btn2 full" id="add_ph_b" onclick="morePh('${id}')">رفع صور إضافية</button>`:''}
+  <div class="grid2" style="margin-top:12px">${can('rep_edit')&&r.status!=='done'?`<button class="btn btng" onclick="quickDone('${id}')">✅ تم التصليح اليوم</button>`:''}${can('rep_edit')?`<button class="btn" onclick="repForm('${id}')">تعديل</button>`:''}${can('rep_del')?`<button class="btn btnr" onclick="delRep('${id}')">حذف</button>`:''}<button class="btn btn2" onclick="closeModal()">إغلاق</button></div>`);
+  try{
+    const s=await getDocs(query(collection(db,'photos'),where('repairId','==',id))); const el=$('#phs'); if(!el) return;
+    el.innerHTML=s.empty?'<span class="muted">لا توجد صور</span>':'';
+    s.forEach(d=>{ const im=document.createElement('img'); im.src=d.data().data; im.onclick=()=>{ const v=document.createElement('div'); v.className='modal'; v.style.alignItems='center'; v.style.zIndex=30; const big=document.createElement('img'); big.src=im.src; big.style.width='100%'; v.appendChild(big); v.onclick=()=>v.remove(); document.body.appendChild(v); }; el.appendChild(im); });
+  }catch(e){ const el=$('#phs'); if(el) el.textContent=fmtErr(e); }
+};
+window.morePh = async id => { const f=$('#add_ph').files; if(!f.length) return toast('اختر صورًا أولًا'); const b=$('#add_ph_b'); b.disabled=true; try{ await uploadPhotos(id,f,b); toast('تم رفع الصور ✓'); openRep(id); }catch(e){ toast(fmtErr(e)); b.disabled=false; b.textContent='رفع صور إضافية'; } };
+window.quickDone = async id => { try{ await updateDoc(doc(db,'repairs',id),{status:'done', endDate:today(), updatedAt:serverTimestamp()}); const r=S.reps.find(x=>x.id===id); if(can('eq_edit')&&r) await updateDoc(doc(db,'equipment',r.eqId),{status:'ok'}).catch(()=>{}); toast('تم ✓'); go(S.tab); }catch(e){ toast(fmtErr(e)); } };
+window.delRep = async id => { if(!confirm('حذف هذا العطل وصوره نهائيًا؟')) return; try{ const s=await getDocs(query(collection(db,'photos'),where('repairId','==',id))); for(const d of s.docs) await deleteDoc(d.ref); await deleteDoc(doc(db,'repairs',id)); toast('تم الحذف'); go(S.tab); }catch(e){ toast(fmtErr(e)); } };
+
+/* ===== المعدات ===== */
+async function vEq(){
+  await Promise.all([loadEq(),loadReps()]); let h='';
+  if(can('eq_edit')) h+=`<div class="grid2" style="margin-bottom:10px"><button class="btn" onclick="eqForm()">＋ إضافة معدة</button>${S.eq.length?'':'<button class="btn btn2" onclick="seedEq()">إضافة معدات المصنع</button>'}</div>`;
+  h+=`<input id="eqs" placeholder="🔍 بحث..." oninput="fEq()"><div id="el"></div>`; $('#main').innerHTML=h; fEq();
+}
+window.fEq = () => { const q=$('#eqs').value.trim(); const l=S.eq.filter(e=>!q||(e.name+' '+(e.type||'')+' '+(e.loc||'')).includes(q));
+  $('#el').innerHTML=l.length?l.map(e=>{ const n=S.reps.filter(r=>r.eqId===e.id).length; return `<div class="card" onclick="openEq('${e.id}')"><div class="row"><b>${esc(e.name)}</b><span class="tag ${e.status==='down'?'t-open':'t-done'}">${e.status==='down'?'معطّلة':'تعمل'}</span></div><div class="muted">${esc(e.type||'')}${e.loc?' · 📍 '+esc(e.loc):''}${can('rep_view')?' · أعطال: '+n:''}</div></div>`; }).join(''):'<div class="card muted">لا توجد معدات.</div>'; };
+window.openEq = id => { const e=S.eq.find(x=>x.id===id); if(!e) return; const rs=S.reps.filter(r=>r.eqId===id); const dt=rs.reduce((s,r)=>s+days(r.date,r.endDate),0);
+  modal(`<h3>${esc(e.name)}</h3><div class="muted">${esc(e.type||'')} · 📍 ${esc(e.loc||'—')}${e.model?'<br>الموديل: '+esc(e.model):''}${e.notes?'<br>📝 '+esc(e.notes):''}</div>
+  ${can('rep_view')?`<div class="grid2" style="margin:10px 0">${stat('عدد الأعطال',rs.length,'var(--r)')}${stat('أيام التوقف',dt,'var(--o)')}</div><b>سجل الأعطال</b>${rs.length?rs.map(repRow).join(''):'<div class="muted">لا يوجد</div>'}`:''}
+  <div class="grid2" style="margin-top:12px">${can('rep_add')?`<button class="btn" onclick="repForm('','${id}')">＋ عطل لهذه المعدة</button>`:''}${can('eq_edit')?`<button class="btn btn2" onclick="eqForm('${id}')">تعديل</button>`:''}${can('eq_del')?`<button class="btn btnr" onclick="delEq('${id}')">حذف</button>`:''}<button class="btn btn2" onclick="closeModal()">إغلاق</button></div>`); };
+window.eqForm = id => { const e=id?S.eq.find(x=>x.id===id):{};
+  modal(`<h3>${id?'تعديل معدة':'إضافة معدة'}</h3><label>الاسم *</label><input id="e_n" value="${esc(e.name)}"><label>النوع</label><select id="e_t">${EQT.map(t=>`<option ${t===e.type?'selected':''}>${t}</option>`).join('')}</select><label>المكان</label><input id="e_l" value="${esc(e.loc)}" placeholder="مثال: الطابق الأرضي"><label>الموديل / الرقم</label><input id="e_m" value="${esc(e.model)}"><label>ملاحظات</label><textarea id="e_no" rows="2">${esc(e.notes)}</textarea><div class="grid2"><button class="btn" onclick="saveEq('${id||''}')">حفظ</button><button class="btn btn2" onclick="closeModal()">إلغاء</button></div>`); };
+window.saveEq = async id => { const n=$('#e_n').value.trim(); if(!n) return toast('اكتب الاسم'); const d={name:n, type:$('#e_t').value, loc:$('#e_l').value.trim(), model:$('#e_m').value.trim(), notes:$('#e_no').value.trim()};
+  try{ if(id) await updateDoc(doc(db,'equipment',id),d); else await addDoc(collection(db,'equipment'),{...d,status:'ok'}); toast('تم الحفظ ✓'); go('eq'); }catch(e){ toast(fmtErr(e)); } };
+window.delEq = async id => { if(!confirm('حذف هذه المعدة؟ (سجل أعطالها يبقى)')) return; try{ await deleteDoc(doc(db,'equipment',id)); go('eq'); }catch(e){ toast(fmtErr(e)); } };
+window.seedEq = async () => { if(!confirm('إضافة '+SEED.length+' معدة وثلاجة من مخطط المصنع؟')) return; try{ for(const [name,type,loc] of SEED) await addDoc(collection(db,'equipment'),{name,type,loc,status:'ok',model:'',notes:''}); toast('تمت الإضافة ✓'); go('eq'); }catch(e){ toast(fmtErr(e)); } };
+
+/* ===== المخزن ===== */
+async function vInv(){
+  await loadParts(); let h='';
+  if(can('inv_edit')) h+=`<button class="btn full" style="margin-bottom:10px" onclick="partForm()">＋ إضافة صنف</button>`;
+  h+=`<div class="grid2"><input id="ps" placeholder="🔍 بحث..." oninput="fInv()"><select id="pc" onchange="fInv()"><option value="">كل الأصناف</option>${CATS.map(c=>`<option>${c}</option>`).join('')}<option value="__low">⚠️ الناقص فقط</option></select></div><div id="pl"></div>`;
+  $('#main').innerHTML=h; fInv();
+}
+window.fInv = () => { const q=$('#ps').value.trim(), c=$('#pc').value; const l=S.parts.filter(p=>(!q||(p.name+' '+(p.loc||'')).includes(q))&&(!c||(c==='__low'?isLow(p):p.cat===c)));
+  $('#pl').innerHTML=l.length?l.map(p=>`<div class="card ${isLow(p)?'low':''}"><div class="row" onclick="partForm('${p.id}')"><div><b>${esc(p.name)}</b><div class="muted">${esc(p.cat||'')}${p.loc?' · 📍 '+esc(p.loc):''} · الحد الأدنى ${esc(p.min||0)}</div></div><b style="font-size:22px;color:${isLow(p)?'var(--r)':'var(--g)'}">${esc(p.qty)}<span class="muted"> ${esc(p.unit||'')}</span></b></div>${can('inv_edit')?`<div class="grid2" style="margin-top:8px"><button class="btn btng" onclick="stockMove('${p.id}',1)">＋ إدخال</button><button class="btn btnr" onclick="stockMove('${p.id}',-1)">－ صرف</button></div>`:''}</div>`).join(''):'<div class="card muted">لا توجد أصناف.</div>'; };
+window.partForm = async id => { const p=id?S.parts.find(x=>x.id===id):{qty:0,min:0,unit:'قطعة',cat:CATS[0]}; if(!p) return; const ed=can('inv_edit');
+  modal(`<h3>${id?esc(p.name):'إضافة صنف'}</h3>
+  ${ed?`<label>اسم القطعة *</label><input id="p_n" value="${esc(p.name)}" placeholder="مثال: كونتاكتور 32 أمبير"><div class="grid2"><div><label>الصنف</label><select id="p_c">${CATS.map(c=>`<option ${c===p.cat?'selected':''}>${c}</option>`).join('')}</select></div><div><label>الوحدة</label><input id="p_u" value="${esc(p.unit)}" placeholder="قطعة، متر، علبة"></div></div><div class="grid2"><div><label>${id?'الكمية الحالية':'الكمية'}</label><input type="number" id="p_q" value="${esc(p.qty)}" inputmode="decimal" ${id?'disabled':''}></div><div><label>الحد الأدنى للتنبيه</label><input type="number" id="p_m" value="${esc(p.min)}" inputmode="decimal"></div></div><label>مكان التخزين</label><input id="p_l" value="${esc(p.loc)}" placeholder="مثال: رف 3"><label>ملاحظات</label><textarea id="p_no" rows="2">${esc(p.notes)}</textarea>`:`<div class="muted">${esc(p.cat)} · الكمية: ${esc(p.qty)} ${esc(p.unit)} · 📍 ${esc(p.loc||'—')}</div>`}
+  ${id?'<b>آخر الحركات</b><div id="mv" class="muted">جارِ التحميل...</div>':''}
+  <div class="grid2" style="margin-top:12px">${ed?`<button class="btn" onclick="savePart('${id||''}')">حفظ</button>`:''}${id&&can('inv_del')?`<button class="btn btnr" onclick="delPart('${id}')">حذف</button>`:''}<button class="btn btn2" onclick="closeModal()">إغلاق</button></div>`);
+  if(id){ try{ const s=await getDocs(query(collection(db,'moves'),where('partId','==',id))); const l=s.docs.map(d=>d.data()).sort((a,b)=>((b.at&&b.at.seconds)||0)-((a.at&&a.at.seconds)||0)).slice(0,15); const el=$('#mv'); if(el) el.innerHTML=l.length?l.map(m=>`<div class="row" style="border-top:1px solid #eee;padding:4px 0"><span>${esc(m.reason||'')} · ${esc(m.by||'')}<br><small>${m.at?new Date(m.at.seconds*1000).toLocaleDateString('en-GB'):''}</small></span><b style="color:${m.qty<0?'var(--r)':'var(--g)'}" dir="ltr">${m.qty>0?'+':''}${esc(m.qty)}</b></div>`).join(''):'لا توجد حركات'; }catch(e){ const el=$('#mv'); if(el) el.textContent=''; } }
+};
+window.savePart = async id => { const n=$('#p_n').value.trim(); if(!n) return toast('اكتب اسم القطعة');
+  const d={name:n, cat:$('#p_c').value, unit:$('#p_u').value.trim(), min:Number($('#p_m').value)||0, loc:$('#p_l').value.trim(), notes:$('#p_no').value.trim(), updatedAt:serverTimestamp()};
+  try{ if(id) await updateDoc(doc(db,'parts',id),d); else { const q=Number($('#p_q').value)||0; const ref=await addDoc(collection(db,'parts'),{...d,qty:q}); if(q) await addDoc(collection(db,'moves'),{partId:ref.id, name:n, qty:q, reason:'رصيد افتتاحي', by:S.prof.name, at:serverTimestamp()}); }
+    toast('تم الحفظ ✓'); go('inv'); }catch(e){ toast(fmtErr(e)); } };
+window.stockMove = (id,sg) => { const p=S.parts.find(x=>x.id===id);
+  modal(`<h3>${sg>0?'＋ إدخال':'－ صرف'}: ${esc(p.name)}</h3><div class="muted">الكمية الحالية: ${esc(p.qty)} ${esc(p.unit||'')}</div><label>الكمية</label><input type="number" id="m_q" value="1" inputmode="decimal"><label>السبب / ملاحظة</label><input id="m_r" placeholder="${sg>0?'مثال: شراء جديد':'مثال: صيانة ثلاجة لبن 1'}"><div class="grid2"><button class="btn ${sg>0?'btng':'btnr'}" onclick="doMove('${id}',${sg})">تأكيد</button><button class="btn btn2" onclick="closeModal()">إلغاء</button></div>`); };
+window.doMove = async (id,sg) => { const q=Number($('#m_q').value)||0; if(q<=0) return toast('اكتب الكمية'); const p=S.parts.find(x=>x.id===id);
+  try{ await updateDoc(doc(db,'parts',id),{qty:increment(sg*q), updatedAt:serverTimestamp()}); await addDoc(collection(db,'moves'),{partId:id, name:p.name, qty:sg*q, reason:$('#m_r').value.trim()||(sg>0?'إدخال':'صرف'), by:S.prof.name, at:serverTimestamp()}); toast('تم ✓'); go('inv'); }catch(e){ toast(fmtErr(e)); } };
+window.delPart = async id => { if(!confirm('حذف هذا الصنف من المخزن؟')) return; try{ await deleteDoc(doc(db,'parts',id)); go('inv'); }catch(e){ toast(fmtErr(e)); } };
+
+/* ===== الموظفين ===== */
+async function vUsers(){
+  const s=await getDocs(collection(db,'users')); const us=s.docs.map(d=>({id:d.id,...d.data()})).filter(u=>u.username!=='admin');
+  $('#main').innerHTML=`<div class="card muted">الموظف ينشئ حسابه من شاشة الدخول ← "حساب جديد"، ثم تفعّله أنت هنا وتختار صلاحياته وتضغط حفظ.</div>`+
+  (us.length?us.map(u=>`<div class="card"><div class="row"><div><b>${esc(u.name)}</b><div class="muted" dir="ltr" style="text-align:right">${esc(u.username)}</div></div><label class="chk"><input type="checkbox" id="a_${u.id}" ${u.active?'checked':''}> مفعّل</label></div>
+  <div style="margin:8px 0"><span class="muted">جاهز: </span><button class="btn btn2" style="padding:5px 9px" onclick="preset('${u.id}','tech')">فني</button> <button class="btn btn2" style="padding:5px 9px" onclick="preset('${u.id}','store')">أمين مخزن</button> <button class="btn btn2" style="padding:5px 9px" onclick="preset('${u.id}','all')">الكل</button></div>
+  ${PERMS.map(([k,t])=>`<label class="chk"><input type="checkbox" class="pm_${u.id}" data-k="${k}" ${u.perms&&u.perms[k]?'checked':''}> ${t}</label>`).join('')}
+  <div class="grid2" style="margin-top:8px"><button class="btn" onclick="saveUser('${u.id}')">حفظ</button><button class="btn btnr" onclick="delUser('${u.id}')">حذف</button></div></div>`).join(''):'<div class="card muted">لا يوجد موظفون بعد.</div>');
+}
+window.preset = (uid,k) => { document.querySelectorAll('.pm_'+uid).forEach(c=>c.checked=PRESETS[k].includes(c.dataset.k)); $('#a_'+uid).checked=true; };
+window.saveUser = async uid => { const perms={}; document.querySelectorAll('.pm_'+uid).forEach(c=>{ if(c.checked) perms[c.dataset.k]=true; }); try{ await updateDoc(doc(db,'users',uid),{active:$('#a_'+uid).checked, perms}); toast('تم حفظ صلاحيات الموظف ✓'); }catch(e){ toast(fmtErr(e)); } };
+window.delUser = async uid => { if(!confirm('حذف هذا الموظف؟ لن يستطيع الدخول حتى تفعّله من جديد.')) return; try{ await deleteDoc(doc(db,'users',uid)); go('users'); }catch(e){ toast(fmtErr(e)); } };
+
+/* ===== التشغيل ===== */
+onAuthStateChanged(auth, async u => {
+  closeModal();
+  if(!u){ S.user=null; S.prof=null; renderLogin('in'); return; }
+  S.user=u; S.admin=(u.email==='admin'+DOMAIN);
+  try{
+    const r=doc(db,'users',u.uid); let s=await getDoc(r);
+    if(!s.exists()){ await setDoc(r,{name:S.pendingName||(S.admin?'المسؤول':uname(u)), username:uname(u), active:false, perms:{}, created:serverTimestamp()}); s=await getDoc(r); }
+    S.prof=s.data();
+  }catch(e){ toast(fmtErr(e)); S.prof={name:uname(u), active:false, perms:{}}; }
+  if(!S.admin && !S.prof.active){ renderPending(); return; }
+  renderShell(); go('home');
+});
+</script>
+</body>
+</html>
